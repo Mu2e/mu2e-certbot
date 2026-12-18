@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# mu2e-certbot-deploy: install mu2e-certbot on one or more gateways over ssh (as root).
+# See man/man1/mu2e-certbot-deploy.1.
+#
+#   tools/mu2e-certbot-deploy [options] host...
+#
+# Installs, per host, in one ssh session:
+#   /opt/mu2e-certbot/releases/<version>/   the Python package (src/mu2e_certbot)
+#   /opt/mu2e-certbot/current               -> that release
+#   /usr/local/sbin/mu2e-certbot            wrapper (/usr/bin/python3 -I, no venv needed)
+#   /etc/mu2e-certbot/mu2e-certbot.yaml     only if absent (never overwritten)
+#   /etc/mu2e-certbot/mu2evault-ca.pem      always refreshed
+#   /etc/letsencrypt/renewal-hooks/deploy/50-mu2e-certbot   (unless --no-hook)
+#   /usr/local/share/man/man{1,5}/...
+# Needs on the host: python3 (>= 3.9) and python3-pyyaml, which the EL9 gateways have.
+set -euo pipefail
+
+HERE=$(cd "$(dirname "$0")/.." && pwd)
+VERSION=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$HERE/src/mu2e_certbot/__init__.py")
+SSH_USER=${MU2E_CERTBOT_DEPLOY_USER:-root}
+APPLY_PERMS=0 HOOK=1 DRY_RUN=0 REPLACE_CONFIG=0
+
+usage() {
+    cat <<EOF
+usage: $(basename "$0") [--apply-perms] [--no-hook] [--replace-config] [--user USER] [--dry-run] host...
+
+  --apply-perms     run 'mu2e-certbot perms' after installing (group read access now,
+                    not only at the next renewal)
+  --no-hook         do not install the certbot deploy hook
+  --replace-config  overwrite /etc/mu2e-certbot/mu2e-certbot.yaml (old copy kept as .bak-<date>)
+  --user USER       ssh login (default: root; env MU2E_CERTBOT_DEPLOY_USER)
+  --dry-run         print what would be done on each host; change nothing
+  -h, --help        this text
+
+Version to install: $VERSION (from src/mu2e_certbot/__init__.py)
+EOF
+}
+
+HOSTS=()
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --apply-perms) APPLY_PERMS=1 ;;
+        --no-hook) HOOK=0 ;;
+        --replace-config) REPLACE_CONFIG=1 ;;
+        --user) SSH_USER=${2:?--user needs a value}; shift ;;
+        --dry-run) DRY_RUN=1 ;;
+        -h|--help) usage; exit 0 ;;
+        -*) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
+        *) HOSTS+=("$1") ;;
+    esac
+    shift
+done
+[ ${#HOSTS[@]} -gt 0 ] || { usage >&2; exit 2; }
+[ -n "$VERSION" ] || { echo "cannot read version from src/mu2e_certbot/__init__.py" >&2; exit 2; }
+
+# The remote side. Reads a tar of the payload on stdin.
+read -r -d '' REMOTE <<'EOS' || true
+set -euo pipefail
+VERSION=$1 APPLY_PERMS=$2 HOOK=$3 DRY_RUN=$4 REPLACE_CONFIG=$5
+run() { if [ "$DRY_RUN" = 1 ]; then echo "  would: $*"; else "$@"; fi; }
+python3 -c 'import sys, yaml; assert sys.version_info >= (3, 9)' 2>/dev/null \
+    || { echo "  ERROR: needs python3 >= 3.9 with PyYAML (dnf install python3-pyyaml)"; exit 3; }
+TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+# --warning: macOS bsdtar archives carry LIBARCHIVE.* pax keywords GNU tar does not know
+tar --warning=no-unknown-keyword -xzf - -C "$TMP"
+REL=/opt/mu2e-certbot/releases/$VERSION
+run install -d -m 0755 /opt/mu2e-certbot/releases "$REL"
+run rm -rf "$REL/mu2e_certbot"
+run cp -R "$TMP/src/mu2e_certbot" "$REL/"
+run find "$REL" -name __pycache__ -prune -exec rm -rf {} +
+run chown -R root:root "$REL"
+run ln -sfn "$REL" /opt/mu2e-certbot/current
+if [ "$DRY_RUN" = 1 ]; then echo "  would: write /usr/local/sbin/mu2e-certbot"; else
+cat > /usr/local/sbin/mu2e-certbot <<'W'
+#!/bin/sh
+exec /usr/bin/python3 -I -c 'import sys; sys.path.insert(0, "/opt/mu2e-certbot/current"); from mu2e_certbot.cli import main; sys.exit(main(sys.argv[1:]))' "$@"
+W
+chmod 0755 /usr/local/sbin/mu2e-certbot; fi
+run install -d -m 0750 /etc/mu2e-certbot
+run install -m 0644 "$TMP/config/mu2evault-ca.pem" /etc/mu2e-certbot/mu2evault-ca.pem
+if [ ! -e /etc/mu2e-certbot/mu2e-certbot.yaml ]; then
+    run install -m 0640 "$TMP/config/mu2e-certbot.yaml" /etc/mu2e-certbot/mu2e-certbot.yaml
+elif [ "$REPLACE_CONFIG" = 1 ]; then
+    run cp -p /etc/mu2e-certbot/mu2e-certbot.yaml "/etc/mu2e-certbot/mu2e-certbot.yaml.bak-$(date +%Y%m%d%H%M%S)"
+    run install -m 0640 "$TMP/config/mu2e-certbot.yaml" /etc/mu2e-certbot/mu2e-certbot.yaml
+else
+    echo "  kept existing /etc/mu2e-certbot/mu2e-certbot.yaml"
+fi
+run install -d -m 0755 /usr/local/share/man/man1 /usr/local/share/man/man5
+run install -m 0644 "$TMP"/man/man1/mu2e-certbot.1 /usr/local/share/man/man1/
+run install -m 0644 "$TMP"/man/man5/mu2e-certbot.yaml.5 /usr/local/share/man/man5/
+HOOKF=/etc/letsencrypt/renewal-hooks/deploy/50-mu2e-certbot
+if [ "$HOOK" = 1 ]; then
+    if [ "$DRY_RUN" = 1 ]; then echo "  would: write $HOOKF"; else
+    install -d -m 0755 /etc/letsencrypt/renewal-hooks/deploy
+    printf '#!/bin/sh\n# installed by mu2e-certbot-deploy; certbot runs this after each successful renewal\nexec /usr/local/sbin/mu2e-certbot deploy-hook\n' > "$HOOKF"
+    chmod 0755 "$HOOKF"; fi
+fi
+if [ "$DRY_RUN" = 1 ]; then
+    echo "  dry run: nothing changed"
+    exit 0
+fi
+echo "  installed mu2e-certbot $VERSION"
+if [ "$APPLY_PERMS" = 1 ]; then /usr/local/sbin/mu2e-certbot perms || true; fi
+/usr/local/sbin/mu2e-certbot status || true
+EOS
+
+# Build the payload once, before touching any host; a missing file stops here.
+PAYLOAD=$(mktemp "${TMPDIR:-/tmp}/mu2e-certbot-payload.XXXXXX")
+trap 'rm -f "$PAYLOAD"' EXIT
+(cd "$HERE" && COPYFILE_DISABLE=1 tar -czf "$PAYLOAD" --exclude __pycache__ src/mu2e_certbot \
+    config/mu2e-certbot.yaml config/mu2evault-ca.pem man/man1/mu2e-certbot.1 man/man5/mu2e-certbot.yaml.5) \
+    || { echo "cannot build the payload (missing file?)" >&2; exit 2; }
+
+RC=0
+for h in "${HOSTS[@]}"; do
+    echo "===== $h"
+    ssh -o BatchMode=yes "$SSH_USER@$h" \
+        "bash -c $(printf %q "$REMOTE") mu2e-certbot-deploy $VERSION $APPLY_PERMS $HOOK $DRY_RUN $REPLACE_CONFIG" \
+        < "$PAYLOAD" || { echo "  FAILED on $h (exit $?)"; RC=1; }
+done
+exit $RC

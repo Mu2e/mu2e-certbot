@@ -1,0 +1,74 @@
+.TH MU2E-CERTBOT-DEPLOY 1 "2026-12-18" "mu2e-certbot 0.1.0" "Mu2e DAQ"
+.SH NAME
+mu2e-certbot-deploy \- install mu2e-certbot on Mu2e gateways over ssh
+.SH SYNOPSIS
+.B tools/mu2e-certbot-deploy
+.RB [ \-\-apply\-perms ]
+.RB [ \-\-no\-hook ]
+.RB [ \-\-replace\-config ]
+.RB [ \-\-user
+.IR user ]
+.RB [ \-\-dry\-run ]
+.IR host ...
+.SH DESCRIPTION
+Run from a checkout on an admin machine (macOS or Linux; on Windows use WSL).
+For each host it opens one ssh session (default login
+.BR root ,
+Kerberos/GSSAPI) and installs:
+.TP
+.I /opt/mu2e\-certbot/releases/<version>/ ", " /opt/mu2e\-certbot/current
+the Python package; it runs under the system
+.B /usr/bin/python3 \-I
+(3.9 on EL9) with the system PyYAML, no venv
+.TP
+.I /usr/local/sbin/mu2e\-certbot
+the command wrapper
+.TP
+.I /etc/mu2e\-certbot/mu2e\-certbot.yaml
+only when absent (see
+.BR \-\-replace\-config )
+.TP
+.I /etc/mu2e\-certbot/mu2evault\-ca.pem
+always refreshed
+.TP
+.I /etc/letsencrypt/renewal\-hooks/deploy/50\-mu2e\-certbot
+the certbot deploy hook
+.TP
+.I /usr/local/share/man/man{1,5}/
+man pages
+.PP
+It then prints
+.BR "mu2e\-certbot status" .
+Installing does not change any certificate permission unless
+.B \-\-apply\-perms
+is given; otherwise the group access arrives with the next renewal.
+.SH OPTIONS
+.TP
+.B \-\-apply\-perms
+Run
+.B mu2e\-certbot perms
+after installing, so the group can read the current certificate now.
+.TP
+.B \-\-no\-hook
+Install the command but not the deploy hook.
+.TP
+.B \-\-replace\-config
+Overwrite the host's config; the old one is kept as
+.IR mu2e\-certbot.yaml.bak\-<timestamp> .
+.TP
+.BI \-\-user " user"
+ssh login (default root, or
+.BR $MU2E_CERTBOT_DEPLOY_USER ).
+.TP
+.B \-\-dry\-run
+Transfer the payload and print every action without performing it.
+.SH EXIT STATUS
+0 all hosts succeeded; 1 at least one host failed; 2 usage error or missing file.
+.SH EXAMPLES
+.nf
+tools/mu2e-certbot-deploy --dry-run mu2egateway01.fnal.gov mu2egateway02.fnal.gov
+tools/mu2e-certbot-deploy --apply-perms mu2egateway01.fnal.gov mu2egateway02.fnal.gov
+.fi
+.SH SEE ALSO
+.BR mu2e\-certbot (1),
+.BR mu2e\-certbot.yaml (5)

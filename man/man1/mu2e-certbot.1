@@ -1,0 +1,192 @@
+.TH MU2E-CERTBOT 1 "2026-12-18" "mu2e-certbot 0.1.0" "Mu2e DAQ"
+.SH NAME
+mu2e-certbot \- certbot deploy hook and checks for the Mu2e DAQ gateways
+.SH SYNOPSIS
+.B mu2e-certbot
+.RB [ \-c
+.IR file ]
+.RB [ \-\-set
+.IR key = value ]...
+.RB [ \-\-letsencrypt\-dir
+.IR dir ]
+.RB [ \-\-group
+.IR group ]
+.I command
+.RI [ options ]
+.PP
+.I command
+is one of
+.BR status ,
+.BR perms ,
+.BR vault\-push ,
+.BR restart ,
+.BR deploy\-hook ,
+.BR test\-renew ,
+.BR config .
+.SH DESCRIPTION
+The Mu2e gateways (mu2egateway01, mu2egateway02) get their TLS certificates from the
+Fermilab ACME proxy,
+.IR http://acme\-proxy.fnal.gov ,
+with certbot in standalone HTTP\-01 mode.
+.B mu2e-certbot
+is what certbot runs after each successful renewal, through
+.IR /etc/letsencrypt/renewal\-hooks/deploy/50\-mu2e\-certbot .
+It does three things, each one independently:
+.IP 1. 3
+gives a group (default
+.BR mu2e )
+read access to the certificate and private key: the
+.IR live/ ,
+.I archive/
+and per\-certificate directories become root:\fIgroup\fR 0750, every
+.I archive/<name>/*.pem
+root:\fIgroup\fR 0640. The ACME account key
+.RI ( accounts/ ),
+.I renewal/
+and
+.I renewal\-hooks/
+are never touched; symlinks are never followed.
+.IP 2. 3
+copies the certificate into OpenBao (mu2e-vault) at
+.IR mu2e/daq/tls/<name> ,
+when
+.B vault.enabled
+is true. The write is skipped when the stored fullchain and key already match.
+.IP 3. 3
+runs
+.B systemctl try\-restart
+on the configured units (default
+.BR stunnel@*.service ", " stunnel.service ),
+so they load the new certificate.
+.PP
+A failure in one step does not stop the others; the exit status is then 1, which
+certbot logs. The renewed certificate stays in place either way.
+.SH COMMANDS
+.TP
+.B status
+Certificates and their expiry, whether the deploy hook is installed, whether
+.B certbot\-renew.timer
+is active, a permissions check, and whether the Vault copy is on. Exit 1 if anything is wrong.
+.TP
+.BR perms " [" \-\-lineage
+.IR name ] " " [ \-\-check ] " " [ \-v ]
+Apply the group permissions to one certificate (a name or a
+.I live/
+path) or to all. With
+.B \-\-check
+report only and exit 1 if a path needs fixing.
+.TP
+.BR vault\-push " [" \-\-lineage
+.IR name ] " " [ \-\-dry\-run ]
+Log in to Vault (AppRole or token, see
+.BR mu2e\-certbot.yaml (5))
+and write the certificate(s). PEM contents are never printed. With
+.B \-\-dry\-run
+log in and compare only.
+.TP
+.BR restart " [" \-\-dry\-run ]
+Try\-restart the configured services.
+.TP
+.BR deploy\-hook " [" \-\-lineage
+.IR path ] " " [ \-\-dry\-run ]
+The three steps for
+.B $RENEWED_LINEAGE
+(set by certbot). With
+.B \-\-dry\-run
+or
+.B MU2E_CERTBOT_DEPLOY_DRY_RUN=1
+it reports what it would do and changes nothing.
+.TP
+.BR test\-renew " [" \-\-cert\-name
+.IR name ] " " [ \-\-with\-hooks ]
+Run
+.B certbot renew \-\-dry\-run \-\-server
+.I acme_server
+.BR \-\-no\-random\-sleep\-on\-renew .
+The
+.B \-\-server
+is essential: a plain
+.B certbot renew \-\-dry\-run
+goes to Let's Encrypt
+.I staging
+whatever the renewal file says, and staging's validators cannot reach the gateways
+("Timeout during connect"). The proxy issues a real certificate for the test and
+certbot discards it.
+.B \-\-with\-hooks
+also runs the deploy hook in dry\-run mode.
+.TP
+.B config
+Print every configuration value and where it came from.
+.SH OPTIONS
+.TP
+.BR \-c ", " \-\-config " \fIfile\fR"
+Configuration file. Default:
+.BR $MU2E_CERTBOT_CONFIG ,
+then
+.IR /etc/mu2e\-certbot/mu2e\-certbot.yaml .
+.TP
+.BR \-\-set " \fIkey\fR=\fIvalue\fR"
+Override one configuration key (repeatable), e.g.
+.BR "\-\-set vault.enabled=true" .
+.TP
+.BR \-\-letsencrypt\-dir " \fIdir\fR, " \-\-group " \fIgroup\fR"
+Shorthand for
+.B \-\-set letsencrypt_dir=
+and
+.BR "\-\-set permissions.group=" .
+.SH ENVIRONMENT
+Every configuration key has a variable
+.BR MU2E_CERTBOT_<KEY> ,
+e.g.
+.BR MU2E_CERTBOT_PERMISSIONS_GROUP ;
+see
+.BR mu2e\-certbot.yaml (5).
+Precedence: command line > environment >
+.I .env
+beside the config file > config file > defaults.
+.TP
+.B RENEWED_LINEAGE
+Set by certbot for deploy hooks:
+.IR /etc/letsencrypt/live/<name> .
+.TP
+.B MU2E_CERTBOT_DEPLOY_DRY_RUN
+Non\-empty and not 0: the deploy hook changes nothing.
+.SH EXIT STATUS
+0 success; 1 a step failed or a check found a problem; 2 usage or configuration error.
+.SH FILES
+.TP
+.I /etc/mu2e\-certbot/mu2e\-certbot.yaml
+configuration
+.TP
+.I /etc/mu2e\-certbot/mu2evault\-ca.pem
+CA of the mu2e-vault server certificate
+.TP
+.I /etc/mu2e\-certbot/vault\-role\-id ", " /etc/mu2e\-certbot/vault\-secret\-id
+AppRole credentials, mode 0600 (refused otherwise)
+.TP
+.I /etc/letsencrypt/renewal\-hooks/deploy/50\-mu2e\-certbot
+the deploy hook
+.TP
+.I /opt/mu2e\-certbot/current
+the installed package
+.SH EXAMPLES
+.nf
+mu2e-certbot status
+mu2e-certbot perms --check -v
+mu2e-certbot test-renew --with-hooks
+mu2e-certbot --set vault.enabled=true vault-push --dry-run
+RENEWED_LINEAGE=/etc/letsencrypt/live/mu2egateway01.fnal.gov mu2e-certbot deploy-hook --dry-run
+.fi
+.PP
+Issue a certificate in the first place (once per host):
+.PP
+.nf
+certbot certonly --server http://acme-proxy.fnal.gov --standalone \\
+    --preferred-challenges http -d $(hostname -f) \\
+    --agree-tos --register-unsafely-without-email --non-interactive
+.fi
+.SH SEE ALSO
+.BR mu2e\-certbot.yaml (5),
+.BR mu2e\-certbot\-deploy (1),
+.BR certbot (1),
+.BR stunnel (8)

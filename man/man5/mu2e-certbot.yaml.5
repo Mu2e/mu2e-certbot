@@ -1,0 +1,101 @@
+.TH MU2E-CERTBOT.YAML 5 "2026-12-18" "mu2e-certbot 0.1.0" "Mu2e DAQ"
+.SH NAME
+mu2e-certbot.yaml \- configuration of mu2e-certbot
+.SH SYNOPSIS
+.I /etc/mu2e\-certbot/mu2e\-certbot.yaml
+.SH DESCRIPTION
+A YAML mapping. Unknown keys are an error. Every key can also be set with an
+environment variable (in the environment or in a
+.I .env
+file next to the config file) and with
+.B \-\-set
+on the command line. Precedence, strongest first: command line, environment,
+.IR .env ,
+this file, built\-in defaults.
+.B mu2e\-certbot config
+shows the resolved values and their sources.
+.SH KEYS
+.TP
+.BR letsencrypt_dir " (MU2E_CERTBOT_LETSENCRYPT_DIR)"
+certbot's configuration directory. Default
+.IR /etc/letsencrypt .
+.TP
+.BR acme_server " (MU2E_CERTBOT_ACME_SERVER)"
+ACME directory used by
+.BR "mu2e\-certbot test\-renew" .
+Default
+.IR http://acme\-proxy.fnal.gov .
+.TP
+.BR permissions.enabled " (MU2E_CERTBOT_PERMISSIONS_ENABLED)"
+Apply group access in the deploy hook. Default true.
+.TP
+.BR permissions.group " (MU2E_CERTBOT_PERMISSIONS_GROUP)"
+Group given read access to certificates and private keys. Default
+.BR mu2e .
+Everyone in the group can read the key.
+.TP
+.BR permissions.dir_mode ", " permissions.file_mode
+Octal modes as strings, default "0750" and "0640". A world\-writable mode is refused.
+.TP
+.BR vault.enabled " (MU2E_CERTBOT_VAULT_ENABLED)"
+Copy renewed certificates into OpenBao. Default false.
+.TP
+.BR vault.addr ", " vault.ca_cert
+Server URL (default
+.IR https://mu2e\-mgr\-01.fnal.gov:8200 )
+and the PEM CA that signed its certificate (default
+.IR /etc/mu2e\-certbot/mu2evault\-ca.pem ).
+.TP
+.BR vault.kv_mount ", " vault.path_template
+KV v2 mount (default
+.BR mu2e )
+and entry path,
+.B {name}
+being the certificate name (default
+.BR daq/tls/{name} ).
+.TP
+.BR vault.auth
+.B approle
+(default: log in with
+.B vault.role_id_file
+and
+.B vault.secret_id_file
+on mount
+.BR vault.approle_mount ,
+default
+.BR approle ;
+the token is revoked afterwards) or
+.B token
+(read
+.BR vault.token_file ).
+Credential files must be mode 0600.
+.TP
+.BR vault.timeout
+Seconds per HTTP request. Default 10.
+.TP
+.BR services.restart " (MU2E_CERTBOT_SERVICES_RESTART, comma separated)"
+systemd unit names or glob patterns to
+.B try\-restart
+after a renewal. Default
+.BR stunnel@*.service ", " stunnel.service .
+.SH EXAMPLE
+.nf
+letsencrypt_dir: /etc/letsencrypt
+acme_server: http://acme-proxy.fnal.gov
+permissions:
+  enabled: true
+  group: mu2e
+  dir_mode: "0750"
+  file_mode: "0640"
+vault:
+  enabled: false
+  addr: https://mu2e-mgr-01.fnal.gov:8200
+  ca_cert: /etc/mu2e-certbot/mu2evault-ca.pem
+  kv_mount: mu2e
+  path_template: daq/tls/{name}
+  auth: approle
+services:
+  restart: [stunnel@*.service, stunnel.service]
+.fi
+.SH SEE ALSO
+.BR mu2e\-certbot (1)

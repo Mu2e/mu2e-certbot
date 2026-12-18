@@ -1,0 +1,56 @@
+# mu2e-certbot configuration.
+#
+# Installed on a gateway as /etc/mu2e-certbot/mu2e-certbot.yaml (tools/mu2e-certbot-deploy
+# never overwrites an existing copy).
+#
+# Override order (strongest first):
+#   command line (--set section.key=value, and per-command flags)
+#   > environment (MU2E_CERTBOT_<SECTION>_<KEY>, e.g. MU2E_CERTBOT_PERMISSIONS_GROUP=mu2e)
+#   > .env file next to this file (same variable names)
+#   > this file
+#   > built-in defaults (src/mu2e_certbot/config.py)
+# `mu2e-certbot config` prints the resolved values and where each one came from.
+
+# certbot's configuration directory (live/, archive/, renewal/, renewal-hooks/).
+letsencrypt_dir: /etc/letsencrypt
+
+# The Fermilab ACME proxy. Used by `mu2e-certbot test-renew`: certbot's own
+# `renew --dry-run` silently switches to Let's Encrypt *staging* unless the
+# server is given on the command line, and staging cannot reach the gateways.
+acme_server: http://acme-proxy.fnal.gov
+
+permissions:
+  # Give a group read access to live/ and archive/ (certificates AND private keys).
+  enabled: true
+  group: mu2e
+  # live/, archive/ and each certificate's own directory under them.
+  dir_mode: "0750"
+  # every *.pem under archive/<cert>/ (cert, chain, fullchain, privkey).
+  file_mode: "0640"
+  # accounts/ (the ACME account key), renewal/ and renewal-hooks/ are never touched.
+
+vault:
+  # Copy each renewed certificate into OpenBao (mu2e-vault on mu2e-mgr-01).
+  # Off until the gateway has a credential: see docs/OPERATIONS.md, "Vault".
+  enabled: false
+  addr: https://mu2e-mgr-01.fnal.gov:8200
+  # The private "Mu2eVault CA"; installed by mu2e-certbot-deploy.
+  ca_cert: /etc/mu2e-certbot/mu2evault-ca.pem
+  kv_mount: mu2e
+  # {name} = the certificate's lineage name (normally the host FQDN).
+  path_template: daq/tls/{name}
+  # approle: role_id_file + secret_id_file; token: token_file.
+  auth: approle
+  approle_mount: approle
+  role_id_file: /etc/mu2e-certbot/vault-role-id
+  secret_id_file: /etc/mu2e-certbot/vault-secret-id
+  token_file: /etc/mu2e-certbot/vault-token
+  timeout: 10
+
+services:
+  # systemd units to restart after a renewal so they load the new certificate.
+  # `systemctl try-restart` is used: units that are not running are left alone.
+  # Glob patterns are allowed. stunnel@.service has no ExecReload, so restart it.
+  restart:
+    - stunnel@*.service
+    - stunnel.service
