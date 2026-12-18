@@ -58,7 +58,7 @@ certbot certonly --server http://acme-proxy.fnal.gov --standalone --preferred-ch
 - [INSTALL.md](INSTALL.md): install, bootstrap, build, test and deploy
 - [docs/OPERATIONS.md](docs/OPERATIONS.md): runbook (issuing, renewal, testing, Vault, stunnel, troubleshooting)
 - [docs/DESIGN.md](docs/DESIGN.md): design decisions and why they were made
-- [PROJECT-STATUS.md](PROJECT-STATUS.md): phases, test and compatibility matrices
+- [PROJECT-STATUS.md](PROJECT-STATUS.md): phases, test and compatibility matrices; rendered as [docs/TRACKER.html](docs/TRACKER.html) (claude.ai artifact: https://claude.ai/artifact/P4sNwcnCa2n55eC8NYtcLQ, private to the owner)
 - Man pages: [mu2e-certbot(1)](man/man1/mu2e-certbot.1), [mu2e-certbot-deploy(1)](man/man1/mu2e-certbot-deploy.1), [mu2e-certbot.yaml(5)](man/man5/mu2e-certbot.yaml.5)
 
 ## Platforms

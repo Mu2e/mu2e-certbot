@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mu2e-certbot tracker</title>
+<meta name="claude:search" content="Project status tracker for mu2e-certbot, the certificate renewal tooling for two Mu2e DAQ gateway hosts. Shows the certificate lifetime and renewal window as a timeline, the project phases as steps, test and compatibility matrices, design decisions and open items. A plain bulletin-style status report with a teal accent.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1416);--ink:light-dark(#14161a,#e6ecec);--mute:light-dark(#5b6168,#9aa6a8);--rule:light-dark(#d9dcdf,#26323a);--teal:light-dark(#0b5d63,#4fb3b9);--soft:light-dark(#e6f0f0,#13262a);--warn:light-dark(#9a4a00,#f0a35c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2{font-family:"Libre Caslon Text",Georgia,serif;font-weight:400;line-height:1.08;margin:0 0 .4em}
+h1{font-size:clamp(32px,4.6vw,50px)}h2{font-size:clamp(24px,2.6vw,32px);margin-top:.2em}
+p{max-width:70ch}.mute{color:var(--mute)}
+a{color:var(--teal)}code{font-size:.92em;overflow-wrap:anywhere}
+.top{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:start}
+@media(max-width:820px){.top{grid-template-columns:minmax(0,1fr)}}
+.figs{border-top:2px solid var(--ink)}
+.figs div{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--rule)}
+.figs b{font-family:"Libre Caslon Text",Georgia,serif;font-weight:400;font-size:22px;text-align:right}
+.tl{margin:18px 0 6px}
+.bar{position:relative;height:56px;background:var(--soft);border-radius:4px}
+.seg{position:absolute;top:0;bottom:0;border-radius:4px}
+.mark{position:absolute;top:-6px;bottom:-6px;width:2px;background:var(--ink)}
+.lbl{position:relative;height:44px;font-size:13px;color:var(--mute)}
+.lbl span{position:absolute;white-space:nowrap}
+.steps{display:grid;gap:0;border-top:1px solid var(--rule)}
+.step{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:12px;align-items:start;padding:12px 0;border-bottom:1px solid var(--rule)}
+.dot{width:16px;height:16px;border-radius:50%;margin-top:4px;border:2px solid var(--teal)}
+.done .dot{background:var(--teal)}
+.open .dot{border-color:var(--warn)}
+.state{font-size:14px;color:var(--mute);white-space:nowrap}.open .state{color:var(--warn);font-weight:600}
+.ph{font-size:13px;color:var(--mute)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{border-bottom:2px solid var(--ink);font-weight:600}
+td.ok{color:var(--teal);font-weight:600}td.na{color:var(--mute)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:clamp(20px,3vw,40px)}
+.dec{border-top:1px solid var(--rule);padding:10px 0}
+.dec b{color:var(--teal);margin-right:6px}
+.alt{background:var(--soft)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<section class="band">
+<div class="wrap top">
+<div>
+<h1>Gateway certificates renew on their own; the hook is written but not yet installed</h1>
+<p>mu2egateway01 and 02 each hold a DigiCert certificate from the Fermilab ACME proxy, and certbot's timer renews it twice a day once it falls due. mu2e-certbot 0.1.0 is the deploy hook that gives group <code>mu2e</code> read access, copies the certificate into OpenBao and restarts stunnel. It has been tested read-only on both hosts and pushed to <a href="https://github.com/Mu2e/mu2e-certbot">github.com/Mu2e/mu2e-certbot</a>. Installing it is the next step.</p>
+<div class="tl" aria-label="Certificate lifetime timeline">
+<div class="bar" id="bar"></div>
+<div class="lbl" id="lbl"></div>
+</div>
+<p class="mute" style="font-size:14px">Certificate lifetime, 2026-12-14 to 2027-06-30. The shaded end is the last 30 days, when certbot renews. The line marks the date of this report.</p>
+</div>
+<div class="figs">
+<div><span>Hosts</span><b>2</b></div>
+<div><span>Expires</span><b>2027-06-30</b></div>
+<div><span>Renewal dry run</span><b>passed</b></div>
+<div><span>Tests</span><b>38 pass</b></div>
+<div><span>Version</span><b>0.1.0</b></div>
+<div><span>Open items</span><b id="nopen"></b></div>
+</div>
+</div>
+</section>
+
+<section class="band alt">
+<div class="wrap">
+<h2>Phases</h2>
+<div class="steps" id="steps"></div>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap">
+<h2>Test matrix</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Test</th><th>macOS / Py 3.12 (dev)</th><th>EL9 gateways / Py 3.9.25, PyYAML 5.4.1</th><th>Windows 11</th></tr></thead>
+<tbody id="tests"></tbody></table></div>
+<h2 style="margin-top:1.4em">Compatibility</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Component</th><th>Supported</th><th>Notes</th></tr></thead>
+<tbody id="compat"></tbody></table></div>
+</div>
+</section>
+
+<section class="band alt">
+<div class="wrap">
+<h2>Design decisions</h2>
+<div class="cols" id="decs"></div>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap">
+<h2>Facts worth remembering</h2>
+<div class="cols">
+<div class="dec"><b>Dry runs need --server.</b>A plain <code>certbot renew --dry-run</code> goes to Let's Encrypt staging, whatever the renewal file says, and times out at the perimeter. Use <code>mu2e-certbot test-renew</code>.</div>
+<div class="dec"><b>Port 80 is in a policy.</b>firewalld policy <code>FNAL</code> (ingress 131.225.0.0/16) allows http. The zones list no ports. Validation comes from 131.225.111.244.</div>
+<div class="dec"><b>Where the files are.</b><code>/etc/letsencrypt/live/&lt;fqdn&gt;/</code> on each host. In OpenBao: <code>mu2e/daq/tls/&lt;fqdn&gt;</code>, version 1, written 2026-12-14.</div>
+</div>
+</div>
+</section>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const phases=[
+ ['1','certbot 3.1.0 (EPEL) on both gateways','done','2026-12-14'],
+ ['1','One certificate per host through acme-proxy (DigiCert)','done','2026-12-14'],
+ ['1','Copies in OpenBao mu2e/daq/tls/<fqdn>, SHA-256 verified','done','2026-12-14'],
+ ['2','Port 80 open to FNAL (firewalld policy FNAL)','done','2026-12-14'],
+ ['2','Renewal dry run through the proxy, both hosts','done','2026-12-15'],
+ ['2','certbot-renew.timer running, both hosts','done','2026-12-15'],
+ ['3','mu2e-certbot 0.1.0: hook, perms, vault push, restart, status, test-renew','done','2026-12-18'],
+ ['3','Read-only trial on both gateways','done','2026-12-18'],
+ ['3','Repo Mu2e/mu2e-certbot (public), tag v0.1.0, submodule of mu2edaq-main','done','2026-12-18'],
+ ['4','Deploy 0.1.0 with --apply-perms (also fixes 0777/0666 on gateway01)','open','awaiting go-ahead'],
+ ['4','Vault AppRole per gateway, then vault.enabled: true','open','needs mu2e-vault admin'],
+ ['4','First real renewal with hooks','open','by late May 2027'],
+ ['4','Certbot, hook and port-80 policy kept in Puppet','open','outside this repo']];
+document.getElementById('steps').innerHTML=phases.map(([p,t,s,d])=>`<div class="step ${s}"><span class="dot"></span><div><div class="ph">Phase ${esc(p)}</div>${esc(t)}</div><span class="state">${esc(d)}</span></div>`).join('');
+document.getElementById('nopen').textContent=phases.filter(p=>p[2]==='open').length;
+const tests=[
+ ['pytest, 38 tests (config, perms, vault vs fake KV v2, CLI, services)','pass','not run (no pytest on hosts)','perms/CLI skipped by design'],
+ ['status, perms --check, deploy-hook --dry-run on real /etc/letsencrypt','n/a','pass, both','n/a'],
+ ['mu2e-certbot-deploy --dry-run','runs from here','pass, both','WSL only'],
+ ['certbot renew --dry-run --server acme-proxy','n/a','pass, both (12-15)','n/a'],
+ ['CMake configure, build, CTest, install','pass','not run','not run'],
+ ['man pages, mandoc lint','clean','','']];
+const cls=v=>/^pass|clean/.test(v)?'ok':/^n\/a|^$/.test(v)?'na':'';
+document.getElementById('tests').innerHTML=tests.map(r=>`<tr>${r.map((v,i)=>`<td class="${i?cls(v):''}">${esc(v)}</td>`).join('')}</tr>`).join('');
+const compat=[
+ ['Gateway OS','AlmaLinux 9.x','tested 9.9'],
+ ['Python (runtime)','3.9 or later','system /usr/bin/python3 -I, stdlib + PyYAML, no venv'],
+ ['certbot','3.x (EPEL)','dry-run server swap checked in 3.1.0 source'],
+ ['OpenBao','2.6, KV v2','mu2e-vault on mu2e-mgr-01:8200, reachable from both gateways'],
+ ['stunnel','5.71, stunnel@.service','no ExecReload: restart, not reload'],
+ ['Dev hosts','Linux, macOS, Windows 11','Windows: POSIX tests skipped, deploy via WSL']];
+document.getElementById('compat').innerHTML=compat.map(r=>`<tr>${r.map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join('');
+const decs=[
+ ['One certificate per host.','The gateways have different addresses, so the proxy cannot validate both names from one host.'],
+ ['Group mu2e, 0750/0640.','Chosen 2026-12-18. Everyone in mu2e can read the keys; a smaller group is one config key away.'],
+ ['Permissions in a deploy hook.','Covers first issue, every file and drift. Never touches accounts/ or follows symlinks.'],
+ ['Independent steps.','A Vault outage does not keep stunnel on an old certificate. Exit 1 if any step failed.'],
+ ['Idempotent Vault copy.','SHA-256 compare; no new version when nothing changed. Off until each gateway has an AppRole.'],
+ ['Restart stunnel.','stunnel@.service has no reload. Connections drop about twice a year.'],
+ ['Pure Python, system interpreter.','No compiled library or bindings: the work is orchestration. No venv on the hosts, so nothing breaks the hook during dnf updates.'],
+ ['test-renew forces --server.','Without it certbot tests against Let\'s Encrypt staging, which cannot reach the gateways.']];
+document.getElementById('decs').innerHTML=decs.map(([b,t])=>`<div class="dec"><b>${esc(b)}</b>${esc(t)}</div>`).join('');
+const d=s=>{const [y,m,dd]=s.split('-').map(Number);return new Date(y,m-1,dd).getTime()};
+const a=d('2026-12-14'),z=d('2027-06-30'),w=d('2027-05-31'),now=new Date();const t=new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime();
+const pct=x=>Math.max(0,Math.min(100,(x-a)/(z-a)*100));
+document.getElementById('bar').innerHTML=`<div class="seg" style="left:0;width:${pct(w)}%;background:var(--teal);opacity:.25"></div><div class="seg" style="left:${pct(w)}%;right:0;background:var(--teal)"></div><div class="mark" style="left:${pct(t)}%"></div>`;
+document.getElementById('lbl').innerHTML=`<span style="left:0;top:6px">Issued Dec 14</span><span style="right:0;top:6px">Expires Jun 30</span><span style="right:0;top:24px;color:var(--teal)">renewal window from about May 31</span>`;
+}
+</script>
+</body>
+</html>
