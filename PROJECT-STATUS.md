@@ -22,13 +22,14 @@ Updated 2026-12-18. Version 0.1.0.
 
 ## Test matrix
 
-| Test | macOS 15 / Py 3.13 (dev) | EL9 gateway / Py 3.9.25, PyYAML 5.4.1 | Windows 11 |
+| Test | macOS / Py 3.12 (dev) | EL9 gateway / Py 3.9.25, PyYAML 5.4.1 | Windows 11 |
 |---|---|---|---|
 | pytest (38 tests: config, perms, vault against a fake KV v2, CLI, services) | pass | not run: no pytest on the gateways | not run; perms tests need POSIX groups |
 | `status`, `perms --check -v`, `deploy-hook --dry-run` on the real `/etc/letsencrypt` | n/a | pass, both hosts | n/a |
 | `mu2e-certbot-deploy --dry-run` | n/a (runs from here) | pass, both hosts | WSL only |
 | `certbot renew --dry-run --server acme-proxy` | n/a | pass, both hosts (2026-12-15) | n/a |
 | man pages `mandoc -T lint` | clean | | |
+| CMake configure, build, CTest, install | pass | not run | not run |
 
 ## Compatibility
 
